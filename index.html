@@ -1,0 +1,1198 @@
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { Search, Plus, Filter, Calendar, User, FileText, AlertTriangle, Archive, Edit3, Trash2, X, ArrowLeft, Check } from 'lucide-react';
+
+/* ====================== CONSTANTES ====================== */
+const DOCUMENT_TYPES = [
+  'Visto provisório Mercosul',
+  'Visto provisório por Ley',
+  'Visto permanente Mercosul',
+  'Visto permanente por Ley',
+  'MEC',
+  'RUE',
+  'Cédula',
+  'MRE',
+  'Legalização do MEC',
+  'Cancelar documento',
+  'Documento à parte'
+];
+
+const APOSTILAMENTO_TYPES = [
+  'Certidão',
+  'Antecedente BR',
+  'Histórico'
+];
+
+const USERS = [
+  { id: 1, name: 'Proprietário', password: '123456' },
+  { id: 2, name: 'Sócia', password: '123456' }
+];
+
+const INITIAL_CLIENT_FORM = {
+  name: '',
+  phone: '',
+  address: '',
+  documentDeliveryDate: '',
+  documentEntryDate: '',
+  documentReturnDate: '',
+  paymentDate: '',
+  documentTypes: [],
+  apostilamentos: [],
+  observations: '',
+  cashWithdrawn: false,
+  status: 'open'
+};
+
+const STATUS_CONFIG = {
+  open: { label: 'Em aberto', color: 'blue', bgColor: 'bg-blue-100', textColor: 'text-blue-800' },
+  pending: { label: 'Pendente', color: 'orange', bgColor: 'bg-orange-100', textColor: 'text-orange-800' },
+  attention: { label: 'Atenção', color: 'yellow', bgColor: 'bg-yellow-100', textColor: 'text-yellow-800' },
+  completed: { label: 'Concluído', color: 'green', bgColor: 'bg-green-100', textColor: 'text-green-800' },
+  archived: { label: 'Arquivado', color: 'gray', bgColor: 'bg-gray-100', textColor: 'text-gray-800' }
+};
+
+/* ====================== UTILIDADES ====================== */
+const formatDate = (dateString) => {
+  if (!dateString) return '';
+  try {
+    return new Date(dateString + 'T00:00:00').toLocaleDateString('pt-BR');
+  } catch {
+    return '';
+  }
+};
+
+const formatMonthYear = (monthString) => {
+  if (!monthString) return '';
+  try {
+    const [year, month] = monthString.split('-');
+    const date = new Date(year, parseInt(month) - 1);
+    return date.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  } catch {
+    return monthString;
+  }
+};
+
+/* ====================== COMPONENTE LOGIN ====================== */
+const LoginForm = React.memo(({ onLogin }) => {
+  const [userId, setUserId] = useState(1);
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+
+  const handleSubmit = useCallback((e) => {
+    e?.preventDefault();
+    setIsLoading(true);
+    setError('');
+    
+    setTimeout(() => {
+      if (onLogin(userId, password)) {
+        setError('');
+      } else {
+        setError('Usuário ou senha incorretos');
+      }
+      setIsLoading(false);
+    }, 300);
+  }, [userId, password, onLogin]);
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-blue-100 flex items-center justify-center p-4">
+      <div className="bg-white rounded-xl shadow-2xl p-8 w-full max-w-md">
+        <div className="text-center mb-8">
+          <div className="inline-flex items-center justify-center w-16 h-16 bg-blue-600 rounded-full mb-4">
+            <User className="h-8 w-8 text-white" />
+          </div>
+          <h1 className="text-3xl font-bold text-gray-800 mb-2">Gestão de Clientes</h1>
+          <p className="text-gray-600">Entre com suas credenciais</p>
+        </div>
+        
+        <div className="space-y-5">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Usuário</label>
+            <select
+              value={userId}
+              onChange={(e) => setUserId(parseInt(e.target.value))}
+              className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
+              disabled={isLoading}
+            >
+              {USERS.map(user => (
+                <option key={user.id} value={user.id}>{user.name}</option>
+              ))}
+            </select>
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Senha</label>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              onKeyPress={(e) => e.key === 'Enter' && handleSubmit()}
+              className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
+              placeholder="Digite sua senha"
+              disabled={isLoading}
+            />
+          </div>
+
+          {error && (
+            <div className="p-3 bg-red-50 border border-red-200 rounded-lg">
+              <p className="text-red-600 text-sm text-center">{error}</p>
+            </div>
+          )}
+
+          <button
+            onClick={handleSubmit}
+            disabled={isLoading}
+            className="w-full bg-blue-600 text-white p-3 rounded-lg hover:bg-blue-700 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {isLoading ? 'Entrando...' : 'Entrar'}
+          </button>
+        </div>
+
+        <div className="mt-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
+          <p className="text-xs text-gray-600 text-center">
+            <strong>Credenciais de teste:</strong><br />
+            Senha para ambos usuários: <code className="bg-gray-200 px-2 py-1 rounded">123456</code>
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+});
+
+/* ====================== COMPONENTE FORMULÁRIO ====================== */
+const ClientForm = React.memo(({ editingClient, onCancel, onSave }) => {
+  const [formData, setFormData] = useState(INITIAL_CLIENT_FORM);
+  const [errors, setErrors] = useState({});
+  const nameInputRef = useRef(null);
+
+  useEffect(() => {
+    if (editingClient) {
+      setFormData(editingClient);
+    } else {
+      setFormData(INITIAL_CLIENT_FORM);
+    }
+    setErrors({});
+  }, [editingClient]);
+
+  useEffect(() => {
+    document.body.style.overflow = 'hidden';
+    const timer = setTimeout(() => {
+      nameInputRef.current?.focus();
+    }, 100);
+    
+    return () => {
+      document.body.style.overflow = '';
+      clearTimeout(timer);
+    };
+  }, []);
+
+  const updateField = useCallback((field, value) => {
+    setFormData(prev => ({ ...prev, [field]: value }));
+    setErrors(prev => ({ ...prev, [field]: null }));
+  }, []);
+
+  const toggleDocumentType = useCallback((type) => {
+    setFormData(prev => ({
+      ...prev,
+      documentTypes: prev.documentTypes.includes(type)
+        ? prev.documentTypes.filter(t => t !== type)
+        : [...prev.documentTypes, type]
+    }));
+  }, []);
+
+  const validateForm = useCallback(() => {
+    const newErrors = {};
+    if (!formData.name?.trim()) {
+      newErrors.name = 'Nome é obrigatório';
+    }
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  }, [formData.name]);
+
+  const handleSubmit = useCallback(() => {
+    if (validateForm()) {
+      onSave(formData);
+    }
+  }, [formData, validateForm, onSave]);
+
+  return (
+    <div 
+      className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4"
+      onClick={(e) => e.target === e.currentTarget && onCancel()}
+    >
+      <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-hidden flex flex-col">
+        {/* Header */}
+        <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between bg-gray-50">
+          <h2 className="text-2xl font-bold text-gray-800">
+            {editingClient ? 'Editar Cliente' : 'Novo Cliente'}
+          </h2>
+          <button
+            onClick={onCancel}
+            className="p-2 hover:bg-gray-200 rounded-full transition-colors"
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto p-6">
+          <div className="space-y-5">
+            {/* Nome e Telefone */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                  Nome <span className="text-red-500">*</span>
+                </label>
+                <input
+                  ref={nameInputRef}
+                  type="text"
+                  value={formData.name}
+                  onChange={(e) => updateField('name', e.target.value)}
+                  className={`w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all ${
+                    errors.name ? 'border-red-500' : 'border-gray-300'
+                  }`}
+                  placeholder="Nome completo do cliente"
+                  autoComplete="off"
+                />
+                {errors.name && <p className="text-red-500 text-xs mt-1">{errors.name}</p>}
+              </div>
+              
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">Telefone</label>
+                <input
+                  type="tel"
+                  value={formData.phone}
+                  onChange={(e) => updateField('phone', e.target.value)}
+                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all"
+                  placeholder="(00) 00000-0000"
+                  autoComplete="off"
+                />
+              </div>
+            </div>
+
+            {/* Endereço */}
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Endereço</label>
+              <input
+                type="text"
+                value={formData.address}
+                onChange={(e) => updateField('address', e.target.value)}
+                className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all"
+                placeholder="Endereço completo"
+                autoComplete="off"
+              />
+            </div>
+
+            {/* Datas - Linha 1 */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">Data de Entrada</label>
+                <input
+                  type="date"
+                  value={formData.documentEntryDate}
+                  onChange={(e) => updateField('documentEntryDate', e.target.value)}
+                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all"
+                />
+              </div>
+              
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">Data de Entrega</label>
+                <input
+                  type="date"
+                  value={formData.documentDeliveryDate}
+                  onChange={(e) => updateField('documentDeliveryDate', e.target.value)}
+                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all"
+                />
+              </div>
+            </div>
+
+            {/* Datas - Linha 2 */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">Data de Devolução</label>
+                <input
+                  type="date"
+                  value={formData.documentReturnDate}
+                  onChange={(e) => updateField('documentReturnDate', e.target.value)}
+                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all"
+                />
+              </div>
+              
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">Data de Pagamento</label>
+                <input
+                  type="date"
+                  value={formData.paymentDate}
+                  onChange={(e) => updateField('paymentDate', e.target.value)}
+                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all"
+                />
+              </div>
+            </div>
+
+            {/* Tipos de Documento */}
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Tipos de Documento</label>
+              <div className="border border-gray-300 rounded-lg p-4 bg-gray-50 max-h-40 overflow-y-auto">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {DOCUMENT_TYPES.map(type => (
+                    <label key={type} className="flex items-center space-x-3 cursor-pointer hover:bg-gray-100 p-2 rounded transition-colors">
+                      <input
+                        type="checkbox"
+                        checked={formData.documentTypes.includes(type)}
+                        onChange={() => toggleDocumentType(type)}
+                        className="w-4 h-4 text-blue-600 rounded focus:ring-2 focus:ring-blue-500"
+                      />
+                      <span className="text-sm text-gray-700">{type}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Observações */}
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Observações</label>
+              <textarea
+                value={formData.observations}
+                onChange={(e) => updateField('observations', e.target.value)}
+                rows={4}
+                className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none resize-none transition-all"
+                placeholder="Adicione observações importantes sobre este cliente..."
+                autoComplete="off"
+              />
+            </div>
+
+            {/* Status e Dinheiro Sacado */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">Status do Cliente</label>
+                <select
+                  value={formData.status}
+                  onChange={(e) => updateField('status', e.target.value)}
+                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all"
+                >
+                  {Object.entries(STATUS_CONFIG).map(([key, config]) => (
+                    <option key={key} value={key}>{config.label}</option>
+                  ))}
+                </select>
+              </div>
+              
+              <div className="flex items-end">
+                <label className="flex items-center space-x-3 cursor-pointer p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors w-full">
+                  <input
+                    type="checkbox"
+                    checked={formData.cashWithdrawn}
+                    onChange={(e) => updateField('cashWithdrawn', e.target.checked)}
+                    className="w-5 h-5 text-green-600 rounded focus:ring-2 focus:ring-green-500"
+                  />
+                  <span className="text-sm font-medium text-gray-700">Dinheiro sacado</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="px-6 py-4 border-t border-gray-200 flex justify-between items-center bg-gray-50">
+          <button
+            onClick={onCancel}
+            className="px-6 py-2.5 text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors font-medium flex items-center gap-2"
+          >
+            <X size={16} />
+            Voltar
+          </button>
+          <button
+            onClick={handleSubmit}
+            className="px-6 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium flex items-center gap-2"
+          >
+            {editingClient ? (
+              <>
+                <Edit3 size={16} />
+                Atualizar Cliente
+              </>
+            ) : (
+              <>
+                <Plus size={16} />
+                Salvar Cliente
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+});
+
+/* ====================== COMPONENTE CARD CLIENTE ====================== */
+const ClientCard = React.memo(({ client, onEdit, onDelete, onStatusChange }) => {
+  const statusConfig = STATUS_CONFIG[client.status] || STATUS_CONFIG.open;
+
+  const getStatusActions = useCallback(() => {
+    const actions = {
+      open: [
+        { label: 'Pendente', status: 'pending', color: 'bg-orange-600 hover:bg-orange-700' },
+        { label: 'Concluir', status: 'completed', color: 'bg-green-600 hover:bg-green-700' },
+        { label: 'Atenção', status: 'attention', color: 'bg-yellow-600 hover:bg-yellow-700' }
+      ],
+      pending: [
+        { label: 'Reabrir', status: 'open', color: 'bg-blue-600 hover:bg-blue-700' },
+        { label: 'Concluir', status: 'completed', color: 'bg-green-600 hover:bg-green-700' },
+        { label: 'Atenção', status: 'attention', color: 'bg-yellow-600 hover:bg-yellow-700' }
+      ],
+      attention: [
+        { label: 'Reabrir', status: 'open', color: 'bg-blue-600 hover:bg-blue-700' },
+        { label: 'Pendente', status: 'pending', color: 'bg-orange-600 hover:bg-orange-700' },
+        { label: 'Concluir', status: 'completed', color: 'bg-green-600 hover:bg-green-700' }
+      ],
+      completed: [
+        { label: 'Reabrir', status: 'open', color: 'bg-blue-600 hover:bg-blue-700' },
+        { label: 'Pendente', status: 'pending', color: 'bg-orange-600 hover:bg-orange-700' }
+      ],
+      archived: [
+        { label: 'Reabrir', status: 'open', color: 'bg-blue-600 hover:bg-blue-700' },
+        { label: 'Pendente', status: 'pending', color: 'bg-orange-600 hover:bg-orange-700' }
+      ]
+    };
+    return actions[client.status] || [];
+  }, [client.status]);
+
+  return (
+    <div className="bg-white rounded-xl shadow-md hover:shadow-lg transition-shadow p-5 border border-gray-100">
+      {/* Header */}
+      <div className="flex justify-between items-start mb-4">
+        <div className="flex-1">
+          <h3 className="text-xl font-bold text-gray-800 mb-1">{client.name}</h3>
+          {client.phone && <p className="text-gray-600 text-sm">{client.phone}</p>}
+        </div>
+        <div className="flex space-x-2">
+          <button
+            onClick={() => onEdit(client)}
+            className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+            title="Editar"
+          >
+            <Edit3 size={18} />
+          </button>
+          <button
+            onClick={() => onDelete(client.id)}
+            className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+            title="Deletar"
+          >
+            <Trash2 size={18} />
+          </button>
+        </div>
+      </div>
+
+      {/* Informações */}
+      <div className="space-y-3 mb-4">
+        {client.address && (
+          <p className="text-sm text-gray-600">
+            <strong className="text-gray-700">Endereço:</strong> {client.address}
+          </p>
+        )}
+        
+        <div className="grid grid-cols-2 gap-3 text-sm">
+          {client.documentEntryDate && (
+            <div>
+              <strong className="text-gray-700">Entrada:</strong>
+              <p className="text-gray-600">{formatDate(client.documentEntryDate)}</p>
+            </div>
+          )}
+          {client.documentDeliveryDate && (
+            <div>
+              <strong className="text-gray-700">Entrega:</strong>
+              <p className="text-gray-600">{formatDate(client.documentDeliveryDate)}</p>
+            </div>
+          )}
+          {client.documentReturnDate && (
+            <div>
+              <strong className="text-gray-700">Devolução:</strong>
+              <p className="text-gray-600">{formatDate(client.documentReturnDate)}</p>
+            </div>
+          )}
+          {client.paymentDate && (
+            <div>
+              <strong className="text-gray-700">Pagamento:</strong>
+              <p className="text-gray-600">{formatDate(client.paymentDate)}</p>
+            </div>
+          )}
+        </div>
+
+        {client.documentTypes.length > 0 && (
+          <div>
+            <strong className="text-sm text-gray-700">Documentos:</strong>
+            <div className="flex flex-wrap gap-2 mt-2">
+              {client.documentTypes.map(type => (
+                <span
+                  key={type}
+                  className="px-3 py-1 bg-blue-50 text-blue-700 rounded-full text-xs font-medium border border-blue-200"
+                >
+                  {type}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {client.cashWithdrawn && (
+          <div className="flex items-center space-x-2 text-green-600">
+            <span className="text-lg">✓</span>
+            <strong className="text-sm">Dinheiro sacado</strong>
+          </div>
+        )}
+
+        {client.observations && (
+          <div className="p-3 bg-gray-50 rounded-lg border border-gray-200">
+            <strong className="text-sm text-gray-700">Observações:</strong>
+            <p className="text-sm text-gray-600 mt-1">{client.observations}</p>
+          </div>
+        )}
+      </div>
+
+      {/* Footer com Ações */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-gray-200">
+        <div className="flex flex-wrap gap-2">
+          {getStatusActions().map(action => (
+            <button
+              key={action.status}
+              onClick={() => onStatusChange(client.id, action.status)}
+              className={`px-4 py-1.5 text-white rounded-full text-xs font-medium transition-colors ${action.color}`}
+            >
+              {action.label}
+            </button>
+          ))}
+        </div>
+        
+        <span className={`px-3 py-1.5 ${statusConfig.bgColor} ${statusConfig.textColor} rounded-full text-xs font-semibold`}>
+          {statusConfig.label}
+        </span>
+      </div>
+    </div>
+  );
+});
+
+/* ====================== COMPONENTE PRINCIPAL ====================== */
+export default function App() {
+  const [currentUser, setCurrentUser] = useState(null);
+  const [clients, setClients] = useState([]);
+  const [viewMode, setViewMode] = useState('status');
+  const [currentTab, setCurrentTab] = useState('open');
+  const [currentMonth, setCurrentMonth] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  const [filters, setFilters] = useState({
+    documentType: '',
+    entryMonth: '',
+    paymentMonth: '',
+    deliveryMonth: ''
+  });
+  const [showForm, setShowForm] = useState(false);
+  const [editingClient, setEditingClient] = useState(null);
+  const [showSuccessMessage, setShowSuccessMessage] = useState(false);
+  const [successMessage, setSuccessMessage] = useState('');
+  const [showSuccessScreen, setShowSuccessScreen] = useState(false);
+  const [savedClientData, setSavedClientData] = useState(null);
+
+  // Login
+  const handleLogin = useCallback((userId, password) => {
+    const user = USERS.find(u => u.id === userId && u.password === password);
+    if (user) {
+      setCurrentUser(user);
+      return true;
+    }
+    return false;
+  }, []);
+
+  const handleLogout = useCallback(() => {
+    if (window.confirm('Deseja realmente sair do sistema?')) {
+      setCurrentUser(null);
+      setClients([]);
+    }
+  }, []);
+
+  // CRUD Clientes
+  const handleSaveClient = useCallback((clientData) => {
+    let savedClient;
+    
+    if (editingClient) {
+      savedClient = { ...clientData, id: editingClient.id, updatedAt: new Date().toISOString() };
+      setClients(prev => prev.map(c => 
+        c.id === editingClient.id ? savedClient : c
+      ));
+      setSuccessMessage('Cliente atualizado com sucesso!');
+    } else {
+      savedClient = {
+        ...clientData,
+        id: Date.now(),
+        createdAt: new Date().toISOString()
+      };
+      setClients(prev => [...prev, savedClient]);
+      setSuccessMessage('Cliente cadastrado com sucesso!');
+    }
+    
+    setSavedClientData(savedClient);
+    setShowForm(false);
+    setEditingClient(null);
+    setShowSuccessScreen(true);
+  }, [editingClient]);
+
+  const handleCloseSuccessScreen = useCallback(() => {
+    setShowSuccessScreen(false);
+    setSavedClientData(null);
+  }, []);
+
+  const handleEditClient = useCallback((client) => {
+    setEditingClient(client);
+    setShowForm(true);
+  }, []);
+
+  const handleDeleteClient = useCallback((clientId) => {
+    if (window.confirm('Tem certeza que deseja deletar este cliente? Esta ação não pode ser desfeita.')) {
+      setClients(prev => prev.filter(c => c.id !== clientId));
+    }
+  }, []);
+
+  const handleStatusChange = useCallback((clientId, newStatus) => {
+    setClients(prev => prev.map(c => 
+      c.id === clientId ? { ...c, status: newStatus, updatedAt: new Date().toISOString() } : c
+    ));
+  }, []);
+
+  const handleNewClient = useCallback(() => {
+    setEditingClient(null);
+    setShowForm(true);
+  }, []);
+
+  const handleCancelForm = useCallback(() => {
+    setShowForm(false);
+    setEditingClient(null);
+  }, []);
+
+  // Filtros e Busca
+  const availableMonths = useMemo(() => {
+    const months = new Set();
+    clients.forEach(client => {
+      if (client.documentEntryDate) {
+        months.add(client.documentEntryDate.slice(0, 7));
+      }
+    });
+    return Array.from(months).sort().reverse();
+  }, [clients]);
+
+  const filteredClients = useMemo(() => {
+    let filtered = [...clients];
+
+    // Filtro por modo de visualização
+    if (viewMode === 'monthly') {
+      if (currentMonth) {
+        filtered = filtered.filter(c => 
+          c.documentEntryDate && c.documentEntryDate.startsWith(currentMonth)
+        );
+      }
+    } else {
+      // Filtro por tab de status
+      if (currentTab === 'archived') {
+        filtered = filtered.filter(c => ['completed', 'archived'].includes(c.status));
+      } else {
+        filtered = filtered.filter(c => c.status === currentTab);
+      }
+    }
+
+    // Filtro de busca
+    if (searchTerm) {
+      const search = searchTerm.toLowerCase();
+      filtered = filtered.filter(c =>
+        c.name.toLowerCase().includes(search) ||
+        c.phone?.toLowerCase().includes(search) ||
+        c.address?.toLowerCase().includes(search) ||
+        c.documentTypes.some(t => t.toLowerCase().includes(search)) ||
+        c.observations?.toLowerCase().includes(search)
+      );
+    }
+
+    // Filtros avançados
+    if (filters.documentType) {
+      filtered = filtered.filter(c => c.documentTypes.includes(filters.documentType));
+    }
+    if (filters.entryMonth) {
+      filtered = filtered.filter(c => c.documentEntryDate?.startsWith(filters.entryMonth));
+    }
+    if (filters.paymentMonth) {
+      filtered = filtered.filter(c => c.paymentDate?.startsWith(filters.paymentMonth));
+    }
+    if (filters.deliveryMonth) {
+      filtered = filtered.filter(c => c.documentDeliveryDate?.startsWith(filters.deliveryMonth));
+    }
+
+    // Ordenar por data de criação (mais recentes primeiro)
+    return filtered.sort((a, b) => {
+      const dateA = new Date(a.createdAt || 0);
+      const dateB = new Date(b.createdAt || 0);
+      return dateB - dateA;
+    });
+  }, [clients, viewMode, currentMonth, currentTab, searchTerm, filters]);
+
+  const statusCounts = useMemo(() => ({
+    open: clients.filter(c => c.status === 'open').length,
+    pending: clients.filter(c => c.status === 'pending').length,
+    attention: clients.filter(c => c.status === 'attention').length,
+    archived: clients.filter(c => ['completed', 'archived'].includes(c.status)).length
+  }), [clients]);
+
+  if (!currentUser) {
+    return <LoginForm onLogin={handleLogin} />;
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <style>{`
+        @keyframes fade-in-down {
+          from {
+            opacity: 0;
+            transform: translate(-50%, -20px);
+          }
+          to {
+            opacity: 1;
+            transform: translate(-50%, 0);
+          }
+        }
+        .animate-fade-in-down {
+          animation: fade-in-down 0.3s ease-out;
+        }
+      `}</style>
+      
+      {/* Header */}
+      <header className="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-40">
+        <div className="px-4 py-4">
+          <div className="flex justify-between items-center">
+            <div className="flex items-center space-x-3">
+              <div className="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center">
+                <FileText className="text-white" size={20} />
+              </div>
+              <div>
+                <h1 className="text-xl font-bold text-gray-800">Gestão de Clientes</h1>
+                <p className="text-xs text-gray-500">{clients.length} {clients.length === 1 ? 'cliente' : 'clientes'} cadastrado{clients.length !== 1 ? 's' : ''}</p>
+              </div>
+            </div>
+            <div className="flex items-center space-x-4">
+              <span className="text-sm text-gray-600 hidden sm:inline">
+                <strong>{currentUser.name}</strong>
+              </span>
+              <button
+                onClick={handleLogout}
+                className="text-sm text-red-600 hover:text-red-800 font-medium transition-colors"
+              >
+                Sair
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* Success Message */}
+      {showSuccessMessage && (
+        <div className="fixed top-20 left-1/2 transform -translate-x-1/2 z-50 animate-fade-in-down">
+          <div className="bg-green-500 text-white px-6 py-3 rounded-lg shadow-lg flex items-center space-x-3">
+            <div className="w-6 h-6 bg-white rounded-full flex items-center justify-center">
+              <span className="text-green-500 text-lg font-bold">✓</span>
+            </div>
+            <span className="font-medium">{successMessage}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Success Screen */}
+      {showSuccessScreen && savedClientData && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden animate-fade-in-down">
+            {/* Header Success */}
+            <div className="bg-gradient-to-r from-green-500 to-green-600 p-8 text-center">
+              <div className="inline-flex items-center justify-center w-20 h-20 bg-white rounded-full mb-4 shadow-lg">
+                <Check className="text-green-500" size={40} strokeWidth={3} />
+              </div>
+              <h2 className="text-3xl font-bold text-white mb-2">
+                {successMessage}
+              </h2>
+              <p className="text-green-50">O cliente foi salvo no sistema</p>
+            </div>
+
+            {/* Client Details */}
+            <div className="p-8 bg-gray-50">
+              <h3 className="text-xl font-bold text-gray-800 mb-4">Detalhes do Cliente</h3>
+              
+              <div className="bg-white rounded-xl p-6 space-y-4 shadow-sm border border-gray-200">
+                <div>
+                  <span className="text-sm font-semibold text-gray-600">Nome</span>
+                  <p className="text-lg font-bold text-gray-800">{savedClientData.name}</p>
+                </div>
+
+                {savedClientData.phone && (
+                  <div>
+                    <span className="text-sm font-semibold text-gray-600">Telefone</span>
+                    <p className="text-gray-800">{savedClientData.phone}</p>
+                  </div>
+                )}
+
+                {savedClientData.address && (
+                  <div>
+                    <span className="text-sm font-semibold text-gray-600">Endereço</span>
+                    <p className="text-gray-800">{savedClientData.address}</p>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-4 pt-4 border-t border-gray-200">
+                  {savedClientData.documentEntryDate && (
+                    <div>
+                      <span className="text-sm font-semibold text-gray-600">Data de Entrada</span>
+                      <p className="text-gray-800">{formatDate(savedClientData.documentEntryDate)}</p>
+                    </div>
+                  )}
+                  {savedClientData.documentDeliveryDate && (
+                    <div>
+                      <span className="text-sm font-semibold text-gray-600">Data de Entrega</span>
+                      <p className="text-gray-800">{formatDate(savedClientData.documentDeliveryDate)}</p>
+                    </div>
+                  )}
+                </div>
+
+                {savedClientData.documentTypes.length > 0 && (
+                  <div className="pt-4 border-t border-gray-200">
+                    <span className="text-sm font-semibold text-gray-600 block mb-2">Documentos Solicitados</span>
+                    <div className="flex flex-wrap gap-2">
+                      {savedClientData.documentTypes.map(type => (
+                        <span key={type} className="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm font-medium">
+                          {type}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {savedClientData.apostilamentos && savedClientData.apostilamentos.length > 0 && (
+                  <div className="pt-4 border-t border-gray-200">
+                    <span className="text-sm font-semibold text-gray-600 block mb-2">Apostilamentos</span>
+                    <div className="flex flex-wrap gap-2">
+                      {savedClientData.apostilamentos.map(type => (
+                        <span key={type} className="px-3 py-1 bg-amber-100 text-amber-700 rounded-full text-sm font-medium border border-amber-300">
+                          {type}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="pt-4 border-t border-gray-200 flex items-center justify-between">
+                  <span className="text-sm font-semibold text-gray-600">Status</span>
+                  <span className={`px-4 py-2 ${STATUS_CONFIG[savedClientData.status].bgColor} ${STATUS_CONFIG[savedClientData.status].textColor} rounded-full text-sm font-bold`}>
+                    {STATUS_CONFIG[savedClientData.status].label}
+                  </span>
+                </div>
+
+                {savedClientData.cashWithdrawn && (
+                  <div className="pt-4 border-t border-gray-200 flex items-center space-x-2 text-green-600">
+                    <Check size={20} />
+                    <span className="font-semibold">Dinheiro sacado</span>
+                  </div>
+                )}
+
+                {savedClientData.observations && (
+                  <div className="pt-4 border-t border-gray-200">
+                    <span className="text-sm font-semibold text-gray-600 block mb-2">Observações</span>
+                    <p className="text-gray-700 bg-gray-50 p-3 rounded-lg">{savedClientData.observations}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Footer Actions */}
+            <div className="px-8 py-6 bg-white border-t border-gray-200 flex flex-col sm:flex-row gap-3">
+              <button
+                onClick={handleCloseSuccessScreen}
+                className="flex-1 px-6 py-4 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors font-bold text-lg flex items-center justify-center gap-3 shadow-lg"
+              >
+                <Check size={24} strokeWidth={3} />
+                Concluído
+              </button>
+              <button
+                onClick={handleCloseSuccessScreen}
+                className="flex-1 px-6 py-4 bg-white text-gray-700 border-2 border-gray-300 rounded-xl hover:bg-gray-50 transition-colors font-bold text-lg flex items-center justify-center gap-3"
+              >
+                <ArrowLeft size={24} />
+                Voltar ao Menu Principal
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* View Mode Toggle */}
+      <div className="bg-white border-b border-gray-200 px-4 py-3">
+        <div className="flex gap-2">
+          <button
+            onClick={() => {
+              setViewMode('status');
+              setCurrentMonth('');
+            }}
+            className={`flex-1 py-2.5 px-4 rounded-lg font-medium transition-all ${
+              viewMode === 'status'
+                ? 'bg-blue-600 text-white shadow-md'
+                : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+            }`}
+          >
+            Por Status
+          </button>
+          <button
+            onClick={() => {
+              setViewMode('monthly');
+              setCurrentTab('open');
+              if (availableMonths.length > 0 && !currentMonth) {
+                setCurrentMonth(availableMonths[0]);
+              }
+            }}
+            className={`flex-1 py-2.5 px-4 rounded-lg font-medium transition-all ${
+              viewMode === 'monthly'
+                ? 'bg-blue-600 text-white shadow-md'
+                : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+            }`}
+          >
+            Por Mês
+          </button>
+        </div>
+      </div>
+
+      {/* Search and Filters */}
+      <div className="bg-white border-b border-gray-200 px-4 py-3">
+        <div className="space-y-3">
+          <div className="flex gap-2">
+            <div className="flex-1 relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+              <input
+                type="text"
+                placeholder="Buscar cliente..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
+              />
+            </div>
+            <button
+              onClick={() => setShowFilters(!showFilters)}
+              className={`p-2.5 rounded-lg border transition-all ${
+                showFilters
+                  ? 'bg-blue-50 border-blue-300 text-blue-600'
+                  : 'border-gray-300 text-gray-600 hover:bg-gray-50'
+              }`}
+            >
+              <Filter size={18} />
+            </button>
+            <button
+              onClick={handleNewClient}
+              className="p-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            >
+              <Plus size={18} />
+            </button>
+          </div>
+
+          {showFilters && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-4 bg-gray-50 rounded-lg border border-gray-200">
+              <select
+                value={filters.documentType}
+                onChange={(e) => setFilters(prev => ({ ...prev, documentType: e.target.value }))}
+                className="p-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              >
+                <option value="">Todos os documentos</option>
+                {DOCUMENT_TYPES.map(type => (
+                  <option key={type} value={type}>{type}</option>
+                ))}
+              </select>
+              <input
+                type="month"
+                value={filters.entryMonth}
+                onChange={(e) => setFilters(prev => ({ ...prev, entryMonth: e.target.value }))}
+                placeholder="Mês de entrada"
+                className="p-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              />
+              <input
+                type="month"
+                value={filters.paymentMonth}
+                onChange={(e) => setFilters(prev => ({ ...prev, paymentMonth: e.target.value }))}
+                placeholder="Mês de pagamento"
+                className="p-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              />
+              <input
+                type="month"
+                value={filters.deliveryMonth}
+                onChange={(e) => setFilters(prev => ({ ...prev, deliveryMonth: e.target.value }))}
+                placeholder="Mês de entrega"
+                className="p-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              />
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Tabs */}
+      {viewMode === 'status' ? (
+        <div className="bg-white border-b border-gray-200">
+          <div className="flex overflow-x-auto scrollbar-hide">
+            <button
+              onClick={() => {
+                setCurrentTab('open');
+                setCurrentMonth('');
+              }}
+              className={`flex-shrink-0 px-5 py-3.5 font-medium transition-all ${
+                currentTab === 'open'
+                  ? 'border-b-2 border-blue-600 text-blue-600'
+                  : 'text-gray-600 hover:text-gray-800 hover:bg-gray-50'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <FileText size={16} />
+                <span>Em Aberto</span>
+                <span className="px-2 py-0.5 bg-blue-100 text-blue-800 rounded-full text-xs font-semibold">
+                  {statusCounts.open}
+                </span>
+              </div>
+            </button>
+            
+            <button
+              onClick={() => {
+                setCurrentTab('pending');
+                setCurrentMonth('');
+              }}
+              className={`flex-shrink-0 px-5 py-3.5 font-medium transition-all ${
+                currentTab === 'pending'
+                  ? 'border-b-2 border-orange-600 text-orange-600'
+                  : 'text-gray-600 hover:text-gray-800 hover:bg-gray-50'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <Calendar size={16} />
+                <span>Pendentes</span>
+                <span className="px-2 py-0.5 bg-orange-100 text-orange-800 rounded-full text-xs font-semibold">
+                  {statusCounts.pending}
+                </span>
+              </div>
+            </button>
+            
+            <button
+              onClick={() => {
+                setCurrentTab('attention');
+                setCurrentMonth('');
+              }}
+              className={`flex-shrink-0 px-5 py-3.5 font-medium transition-all ${
+                currentTab === 'attention'
+                  ? 'border-b-2 border-yellow-600 text-yellow-600'
+                  : 'text-gray-600 hover:text-gray-800 hover:bg-gray-50'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <AlertTriangle size={16} />
+                <span>Atenção</span>
+                <span className="px-2 py-0.5 bg-yellow-100 text-yellow-800 rounded-full text-xs font-semibold">
+                  {statusCounts.attention}
+                </span>
+              </div>
+            </button>
+            
+            <button
+              onClick={() => {
+                setCurrentTab('archived');
+                setCurrentMonth('');
+              }}
+              className={`flex-shrink-0 px-5 py-3.5 font-medium transition-all ${
+                currentTab === 'archived'
+                  ? 'border-b-2 border-green-600 text-green-600'
+                  : 'text-gray-600 hover:text-gray-800 hover:bg-gray-50'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <Archive size={16} />
+                <span>Arquivados</span>
+                <span className="px-2 py-0.5 bg-green-100 text-green-800 rounded-full text-xs font-semibold">
+                  {statusCounts.archived}
+                </span>
+              </div>
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="bg-white border-b border-gray-200">
+          <div className="flex overflow-x-auto scrollbar-hide">
+            {availableMonths.length > 0 ? (
+              availableMonths.map(month => (
+                <button
+                  key={month}
+                  onClick={() => setCurrentMonth(month)}
+                  className={`flex-shrink-0 px-5 py-3.5 font-medium transition-all ${
+                    currentMonth === month
+                      ? 'border-b-2 border-blue-600 text-blue-600'
+                      : 'text-gray-600 hover:text-gray-800 hover:bg-gray-50'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <Calendar size={16} />
+                    <span className="capitalize">{formatMonthYear(month)}</span>
+                    <span className="px-2 py-0.5 bg-blue-100 text-blue-800 rounded-full text-xs font-semibold">
+                      {clients.filter(c => c.documentEntryDate?.startsWith(month)).length}
+                    </span>
+                  </div>
+                </button>
+              ))
+            ) : (
+              <div className="px-5 py-3.5 text-sm text-gray-500">
+                Nenhum cliente com data de entrada cadastrada
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Content */}
+      <div className="p-4">
+        {filteredClients.length === 0 ? (
+          <div className="text-center py-16">
+            <div className="inline-flex items-center justify-center w-16 h-16 bg-gray-100 rounded-full mb-4">
+              <FileText className="text-gray-400" size={32} />
+            </div>
+            <h3 className="text-lg font-semibold text-gray-900 mb-2">
+              Nenhum cliente encontrado
+            </h3>
+            <p className="text-gray-600 mb-6">
+              {clients.length === 0
+                ? 'Adicione seu primeiro cliente clicando no botão +'
+                : 'Tente ajustar os filtros de busca'}
+            </p>
+            {clients.length === 0 && (
+              <button
+                onClick={handleNewClient}
+                className="inline-flex items-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
+              >
+                <Plus size={20} />
+                Adicionar Primeiro Cliente
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-4 max-w-5xl mx-auto">
+            {filteredClients.map(client => (
+              <ClientCard
+                key={client.id}
+                client={client}
+                onEdit={handleEditClient}
+                onDelete={handleDeleteClient}
+                onStatusChange={handleStatusChange}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Modal Form */}
+      {showForm && (
+        <ClientForm
+          editingClient={editingClient}
+          onCancel={handleCancelForm}
+          onSave={handleSaveClient}
+        />
+      )}
+    </div>
+  );
+}
